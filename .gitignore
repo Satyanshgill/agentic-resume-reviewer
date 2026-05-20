@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Model/Data files
+*.faiss
+*.npy
+
+# Uploaded docs
+uploaded_files/
+
+# PDF files
+*.pdf
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+Thumbs.db
