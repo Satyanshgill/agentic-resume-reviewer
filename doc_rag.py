@@ -3,22 +3,22 @@ import pdfplumber
 import numpy as np
 from ollama import chat
 from typing import List
-from sentence_transformers import SentenceTransformer, CrossEncoder
+from models import embedder, reranker
+# from sentence_transformers import SentenceTransformer, CrossEncoder
 
 
-# ── Models ────────────────────────────────────────────────────────────────────
-print("Embedder and Reranker loading - In Progress!")
-embedder = SentenceTransformer('BAAI/bge-small-en-v1.5')
-reranker = CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')
-print("Embedder and Reranker loading - Completed!")
+# # ── Models ────────────────────────────────────────────────────────────────────
+# print("Embedder and Reranker loading - In Progress!")
+# embedder = SentenceTransformer('BAAI/bge-small-en-v1.5')
+# reranker = CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')
+# print("Embedder and Reranker loading - Completed!")
+
 
 class DocRag:
 
     def __init__(self, pdf_path, user_query):
         self.pdf_path = pdf_path
         self.user_query = user_query
-        # self.pdf_path = r"D:\Code Files\12122_AI_Enabled_FinTech_B2B_Order_Management_Application_Final (1).pdf"
-        # self.user_query = """Explain me about xgboost alogrithm."""
 
     def extract_text_from_pdf(self, pdf_path: str) -> str:
         """
@@ -37,41 +37,99 @@ class DocRag:
 
 
     # ── Chunking ──────────────────────────────────────────────────────────────────
+    # def split_text(self, text: str, chunk_size: int = 500, chunk_overlap: int = 100) -> List[str]:
+    #     print("Splitting Text extracted from PDF...")
+    #     separators = ["\n\n", "\n", ".", " "]
+
+    #     def split_by_separator(text, separators):
+    #         if not separators:
+    #             return [text[i:i+chunk_size] for i in range(0, len(text), chunk_size)]
+
+    #         sep = separators[0]
+    #         splits = text.split(sep)
+    #         chunks, current = [], ""
+
+    #         for split in splits:
+    #             if len(current) + len(split) + len(sep) <= chunk_size:
+    #                 current += split + sep
+    #             else:
+    #                 if current:
+    #                     chunks.append(current.strip())
+    #                 current = split + sep
+
+    #         if current.strip():
+    #             chunks.append(current.strip())
+
+    #         return chunks
+
+    #     raw_chunks = split_by_separator(text, separators)
+
+    #     overlapped = []
+    #     for i, chunk in enumerate(raw_chunks):
+    #         if i == 0:
+    #             overlapped.append(chunk)
+    #         else:
+    #             prev = overlapped[-1]
+    #             overlap_text = prev[-chunk_overlap:] + " " + chunk
+    #             overlapped.append(overlap_text.strip())
+
+    #     return overlapped
+
+
     def split_text(self, text: str, chunk_size: int = 500, chunk_overlap: int = 100) -> List[str]:
         print("Splitting Text extracted from PDF...")
+        
         separators = ["\n\n", "\n", ".", " "]
+        
+        # ── Strategy lives here, swap as needed ──
+        raw_chunks = self._recursive_split(text, separators, chunk_size)
+        
+        # ── Overlap applied after, independently ──
+        return self._apply_overlap(raw_chunks, chunk_overlap)
 
-        def split_by_separator(text, separators):
-            if not separators:
-                return [text[i:i+chunk_size] for i in range(0, len(text), chunk_size)]
 
-            sep = separators[0]
-            splits = text.split(sep)
-            chunks, current = [], ""
+    def _recursive_split(self, text: str, separators: List[str], chunk_size: int) -> List[str]:
+        if len(text) <= chunk_size or not separators:
+            return [text]
 
-            for split in splits:
-                if len(current) + len(split) + len(sep) <= chunk_size:
-                    current += split + sep
+        sep = separators[0]
+        parts = text.split(sep)
+        chunks, current = [], ""
+
+        for part in parts:
+            candidate = current + sep + part if current else part
+            if len(candidate) <= chunk_size:
+                current = candidate
+            else:
+                if current:
+                    chunks.append(current.strip())
+                if len(part) > chunk_size:
+                    chunks.extend(self._recursive_split(part, separators[1:], chunk_size))
+                    current = ""
                 else:
-                    if current:
-                        chunks.append(current.strip())
-                    current = split + sep
+                    current = part
 
-            if current.strip():
-                chunks.append(current.strip())
+        if current.strip():
+            chunks.append(current.strip())
 
-            return chunks
+        return chunks
 
-        raw_chunks = split_by_separator(text, separators)
 
+    def _apply_overlap(self, chunks: List[str], chunk_overlap: int) -> List[str]:
         overlapped = []
-        for i, chunk in enumerate(raw_chunks):
+        for i, chunk in enumerate(chunks):
             if i == 0:
                 overlapped.append(chunk)
             else:
-                prev = overlapped[-1]
-                overlap_text = prev[-chunk_overlap:] + " " + chunk
-                overlapped.append(overlap_text.strip())
+                prev_words = overlapped[-1].split()
+                overlap_words, char_count = [], 0
+                for word in reversed(prev_words):
+                    if char_count + len(word) + 1 > chunk_overlap:
+                        break
+                    overlap_words.insert(0, word)
+                    char_count += len(word) + 1
+
+                overlapped.append((" ".join(overlap_words) + " " + chunk).strip())
 
         return overlapped
 
@@ -131,6 +189,7 @@ class DocRag:
         print("Creating Index and Saving Chunks of the splitted text...")
         # Build
         chunks = self.split_text(raw_text, chunk_size=500, chunk_overlap=100)
+        chunks = self._apply_overlap(chunks, chunk_overlap=100)
         print(f"📄 Total chunks: {len(chunks)}")
 
         index = self.build_index(chunks)
@@ -141,10 +200,10 @@ class DocRag:
 
     Rules you must always follow:
     - Only use information present in the provided chunks to answer.
-    - If the answer is not found in the chunks, clearly say: "I couldn't find relevant information in the document for this query."
     - Never hallucinate, infer beyond what's written, or use outside knowledge.
     - Cite the chunk or context where the answer was found when possible (e.g., "According to the document...").
-    - Keep responses concise, accurate, and in plain language unless the user asks otherwise."""
+    - Keep responses concise, accurate, and in plain language unless the user asks otherwise.
+    - Do not provide extra information such as suggestions or advices, other than what is asked by the user."""
 
         return system_prompt
 
