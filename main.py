@@ -1,13 +1,18 @@
-from doc_rag import DocRag
-from fastapi import FastAPI, UploadFile, File, Form
-from pydantic import BaseModel
-import shutil
 import os
+import shutil
+from doc_rag import DocRag
+from pydantic import BaseModel, Field
+from controller import GeneralController
+from fastapi import FastAPI, UploadFile, File, Form
 
 app = FastAPI()
 
 UPLOAD_DIR = "uploaded_files"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+class QueryRequest(BaseModel):
+    doc_id: str
+    user_query: str = Field(..., min_length=1)
 
 @app.get("/")
 def read_root():
@@ -45,3 +50,35 @@ def search_user_query(file: UploadFile = File(...), query: str = Form(...)):
         "query": query,
         "result": result
     }
+
+
+@app.post("/upload_document")
+def upload_document(file: UploadFile = File(...)):
+    ctrl = GeneralController()
+    ctrl.upload_doc_and_save_to_db(file)
+
+    return {
+            "message": "File uploaded successfully"
+        }
+
+
+@app.post("/query")
+def search_query_based_doc_id(request: QueryRequest):
+    doc_id = request.doc_id
+    user_query = request.user_query
+
+    ctrl = GeneralController()
+    response = ctrl.execute_query(doc_id, user_query)
+
+    return {
+        "doc_id": doc_id,
+        "user_query": user_query,
+        "response": response
+    }
+
+@app.get("/fetch_data")
+def fetch_data():
+    ctrl = GeneralController()
+    result = ctrl.fetch_records_from_db()
+
+    return {"result": result}
