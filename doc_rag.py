@@ -1,9 +1,9 @@
+from models import embedder, reranker
 import faiss
 import pdfplumber
 import numpy as np
 from ollama import chat
 from typing import List
-from models import embedder, reranker
 # from sentence_transformers import SentenceTransformer, CrossEncoder
 
 
