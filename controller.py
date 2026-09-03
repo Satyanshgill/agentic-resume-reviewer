@@ -29,7 +29,7 @@ class GeneralController:
             conn.rollback()
             cur.execute("INSERT INTO upload_document (doc_name, upload_time, upload_status, doc_path) VALUES (%s, %s, NOW(), %s, NULL)",
                                     (file.filename, "FAILED"))
-            db.close_connection()
+            db.close_connection(conn, cur)
 
 
     def fetch_path_for_doc(self, doc_id):
@@ -43,7 +43,7 @@ class GeneralController:
             return doc_path
         except Exception as e:
             print(f"Error in fetch_path_for_doc(): {e}")
-            db.close_connection()
+            db.close_connection(conn, cur)
 
 
     def execute_query(self, doc_id, user_query):
@@ -70,4 +70,4 @@ class GeneralController:
             return rows
         except Exception as e:
             print(f"Error in fetch_path_for_doc(): {e}")
-            db.close_connection()
+            db.close_connection(conn, cur)
