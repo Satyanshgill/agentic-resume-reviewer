@@ -48,9 +48,9 @@ class GeneralController:
 
     def execute_query(self, doc_id, user_query):
         try:
-            file_path = self.fetch_path_for_doc(doc_id)
+            # file_path = self.fetch_path_for_doc(doc_id)
 
-            rag = DocRag(pdf_path=file_path, user_query=user_query)
+            rag = DocRag(doc_id=doc_id, user_query=user_query)
             result = rag.executor()
 
             return result
@@ -66,7 +66,6 @@ class GeneralController:
             rows = cur.fetchone()
 
             result = rows[0]
-            print(f"Result : {rows}")
             return rows
         except Exception as e:
             print(f"Error in fetch_path_for_doc(): {e}")
