@@ -3,6 +3,7 @@ import shutil
 from doc_rag import DocRag
 from pydantic import BaseModel, Field
 from controller import GeneralController
+from doc_uploader import DocumentUploader
 from fastapi import FastAPI, UploadFile, File, Form
 
 app = FastAPI()
@@ -54,11 +55,16 @@ def search_user_query(file: UploadFile = File(...), query: str = Form(...)):
 
 @app.post("/upload_document")
 def upload_document(file: UploadFile = File(...)):
-    ctrl = GeneralController()
-    ctrl.upload_doc_and_save_to_db(file)
+
+    file_path = os.path.join(UPLOAD_DIR, file.filename)
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    obj = DocumentUploader(pdf_path=file_path)
+    obj.executor()
 
     return {
-            "message": "File uploaded successfully"
+            "message": "File chunked and uploaded to Database."
         }
 
 

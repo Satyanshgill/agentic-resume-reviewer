@@ -1,5 +1,8 @@
-from dotenv import load_dotenv
+import os
 import psycopg2
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class PostgresHelper:
 
@@ -8,11 +11,11 @@ class PostgresHelper:
 
     def get_connection(self):
         conn = psycopg2.connect(
-            host="localhost",
-            port=5432,
-            dbname="rag",
-            user="postgres",
-            password="postgres"
+            host=os.getenv("POSTGRES_HOST"),
+            port=os.getenv("POSTGRES_PORT"),
+            dbname=os.getenv("POSTGRES_DB"),
+            user=os.getenv("POSTGRES_USER"),
+            password=os.getenv("POSTGRES_PASSWORD")
         )
 
         cur = conn.cursor()
