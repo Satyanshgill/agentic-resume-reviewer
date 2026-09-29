@@ -4,6 +4,7 @@ from doc_rag import DocRag
 from pydantic import BaseModel, Field
 from controller import GeneralController
 from doc_uploader import DocumentUploader
+from ai_reviewer import Agents
 from fastapi import FastAPI, UploadFile, File, Form
 
 app = FastAPI()
@@ -14,6 +15,10 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 class QueryRequest(BaseModel):
     doc_id: str
     user_query: str = Field(..., min_length=1)
+
+class ReviewRequest(BaseModel):
+    doc_id: str
+    target_jd: str | None = None
 
 @app.get("/")
 def read_root():
@@ -88,3 +93,25 @@ def fetch_data():
     result = ctrl.fetch_records_from_db()
 
     return {"result": result}
+
+
+@app.post("/resume/review")
+async def review_resume(req: ReviewRequest):
+    obj = Agents()
+    resume_graph = obj.build_graph()
+    result = await resume_graph.ainvoke({
+        "doc_id": req.doc_id,
+        "target_jd": req.target_jd,
+        "critiques": [],
+        "sections": {},
+        "enhanced_sections": {},
+        "missing_keywords": [],
+        "jd_match_score": None,
+    })
+    print(f"Result:{result}")
+    # TODO: persist result to your DB (save_review_result)
+    # return {
+    #     "report_markdown": result["report_markdown"],
+    #     "enhanced_sections": result["enhanced_sections"],
+    # }
+    return result
