@@ -24,6 +24,9 @@ class Critique(TypedDict):
     issue: str
     suggestion: str
 
+class CritiqueList(BaseModel):
+    critiques: list[Critique]
+
 
 class ResumeState(TypedDict):
     # --- input ---
@@ -155,23 +158,21 @@ Instructions:
             model='phi4-mini',
             messages=[
                 {'role': 'system', 'content': system_prompt},
-                {'role': 'user', 'content': user_prompt}],
+                {'role': 'user', 'content': user_prompt}
+            ],
+            format=CritiqueList.model_json_schema(),
             )
-        output = response.message.content
-        output_new = output
-        if output.startswith("```json"):
-            output_new = output[7:-3]
+        output = CritiqueList.model_validate_json(response.message.content).critiques
+        print(f"Output::::: {output}")
         try:
-            parsed = json.loads(output_new)
-            for c in parsed:
+            for c in output:
                 c["agent"] = agent_name
-            print(f"Parsed Outpu:{parsed}")
-        except json.JSONDecodeError:
+        except Exception as e:
             # local models sometimes wrap JSON in stray text/fences despite instructions
-            raise ValueError(f"LLM did not return valid JSON for {agent_name}: {output_new!r}")
+            print(f"Got an error in LLM response : {e}")
 
         # convert each dict into a Critique instance (adjust to however Critique is defined)
-        return [Critique(**item) for item in parsed]
+        return output
 
 
     def structure_critic_node(self, state: ResumeState) -> dict:
